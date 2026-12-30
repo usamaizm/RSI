@@ -1,20 +1,22 @@
-# RSI — Recursive Self-Improvement Research Platform
+# RSI — Recursive Self-Improvement Engine
 
-RSI is an experimental Python framework for designing, running, and comparing
-AI improvement experiments. Its current foundation is a reproducible
-baseline-versus-candidate evaluation harness with explicit provider contracts
-and local experiment history.
+RSI is an experimental Python framework for bounded recursive self-improvement
+cycles: assess a baseline, propose a change, evaluate it against the unchanged
+baseline, apply evidence and approval gates, and expose a controlled promotion
+hook. Proposers and promotion backends are pluggable.
 
-> RSI is research infrastructure, not an autonomous self-modifying system.
-> Candidate changes are supplied and reviewed by researchers.
+The first implementation is provider-neutral and deterministic. It does not
+claim to rewrite its own source or deploy changes autonomously: candidate
+generation, sandboxing, approval, deployment, and rollback remain explicit
+integration boundaries.
 
 ## Status
 
-- Python 3.10–3.13
-- Apache-2.0
-- No mandatory runtime dependencies
-- Local-first; hosted model integrations are optional
-- CI runs tests, CLI smoke checks, and package builds on supported Python versions
+- Python 3.10–3.13; Apache-2.0; no mandatory runtime dependencies
+- Repeated paired evaluation with seeded bootstrap evidence
+- Pluggable proposal and promotion interfaces
+- Explicit approval before promotion; append-only cycle journal
+- CI tests, CLI smoke checks, and package builds on supported Python versions
 
 ## Quick start
 
@@ -28,204 +30,142 @@ rsi --pretty
 
 On Windows, activate with `.venv\\Scripts\\activate`.
 
-## Evaluation
+## Run a recursive improvement cycle
+
+A cycle calls a proposer with a baseline capability assessment. The proposer
+returns a falsifiable hypothesis and candidate implementation. RSI evaluates
+baseline and candidate on the same cases across explicit seeds, then requires
+both a quality floor and a paired-bootstrap lower confidence bound above the
+configured improvement threshold. Evidence alone cannot promote a candidate:
+an approval callback must explicitly return true.
+
+```python
+from rsi import CycleJournal, ImprovementProposal, run_improvement_cycle
+
+
+def propose(assessment):
+    # Replace this deterministic example with a research/LLM-backed proposer.
+    return ImprovementProposal(
+        name="improved-solver",
+        hypothesis="The revised solver improves held-out accuracy.",
+        objective=assessment.objective,
+        candidate=lambda case: 0.9,
+        expected_improvement=0.2,
+        risk="low",
+        scope="isolated-candidate",
+        evidence=("benchmark:held-out-v1",),
+    )
+
+
+result = run_improvement_cycle(
+    name="solver-cycle-001",
+    objective="improve held-out task accuracy",
+    cases=("case-a", "case-b", "case-c"),
+    baseline=lambda case: 0.6,
+    proposer=propose,
+    seeds=(11, 22, 33, 44, 55),
+    minimum_score=0.7,
+    minimum_improvement=0.05,
+    bootstrap_samples=10_000,
+    approve=lambda proposal, report: human_review_passed(proposal, report),
+    promote=lambda proposal, report: promote_in_isolated_runtime(proposal, report),
+    journal=CycleJournal("research/cycles.jsonl"),
+)
+print(result.to_dict())
+```
+
+The proposer sees the measured baseline mean, baseline variation, trial count,
+objective, and caller-supplied weaknesses. A proposal records its hypothesis,
+expected improvement, risk, scope, and evidence references. The cycle result
+records paired trials, bootstrap comparison, gate decision, approval,
+promotion outcome, and reasons.
+
+Promotion is only a callback. The caller must implement an isolated execution
+environment, resource limits, artifact provenance, rollback, and policy
+checks appropriate to its system. RSI never mutates the running Python process
+or repository as a side effect. If evidence fails, promotion is not called.
+If evidence passes but approval is absent or false, the result remains
+`awaiting_approval`. If approved but no promotion callback is configured,
+the result is `approved_not_promoted`.
+
+## The recursive loop
+
+1. **Assess** current capability against a versioned benchmark.
+2. **Discover** weaknesses and opportunities from evaluation results.
+3. **Propose** a falsifiable improvement with scope, risk, and expected impact.
+4. **Implement** a candidate behind a pluggable proposer/executor boundary.
+5. **Evaluate** baseline and candidate on paired cases and repeated seeds.
+6. **Gate** on quality, statistical evidence, safety checks, and explicit approval.
+7. **Promote or reject**, retaining an auditable record and rollback boundary.
+8. **Repeat** from the newly promoted system's measured capabilities.
+
+The current cycle API implements assessment, proposal handoff, repeated
+evaluation, evidence gating, approval, promotion handoff, and journaling.
+Automated code-writing agents, isolated sandboxes, policy evaluators,
+artifact registries, and rollback-capable deployment adapters are future
+integrations, not capabilities claimed by this release.
+
+## Lower-level evaluation
 
 ```python
 from rsi.core import Experiment, run_experiment
 
-cases = (1, 2, 3, 4)
 experiment = Experiment(
     name="example-improvement",
-    cases=cases,
+    cases=(1, 2, 3, 4),
     baseline=lambda value: 0.6,
     candidate=lambda value: 0.8,
     acceptance_threshold=0.05,
     minimum_score=0.7,
-    notes="Describe the hypothesis being tested.",
 )
 report = run_experiment(experiment)
 print(report.to_dict())
-assert report.accepted
 ```
 
 Each implementation receives the same ordered cases. Scores must be finite
-numeric values in [0, 1]. Acceptance requires the candidate to meet the
-quality floor and improve over the baseline by at least the configured
-threshold. This is a simple gate, not a statistical significance test.
+numeric values in [0, 1]. This single-run comparison is not a statistical test.
 
-## Dataset versions
+## Datasets and reproducibility
 
-Experiments should identify the exact dataset version they evaluate. RSI provides
-an immutable, content-addressed dataset snapshot with named splits:
+`DatasetVersion` provides immutable, content-addressed snapshots with named
+splits. Record dataset digests, prompt digests, provider/model configuration,
+and seeds alongside results. Keep train/validation/test separation and avoid
+benchmark leakage. The registry is in-memory and does not download, persist,
+or license datasets.
 
-```python
-from rsi.datasets import DatasetRegistry, DatasetVersion
+`run_repeated_trials` executes paired baseline/candidate comparisons under
+unique explicit seeds. The factory must apply each seed to all stochastic
+components being controlled; RSI does not seed provider runtimes or global
+random generators automatically.
 
-dataset = DatasetVersion(
-    name="arithmetic",
-    version="v1",
-    splits={
-        "train": [{"input": "1 + 1", "target": "2"}],
-        "test": [{"input": "2 + 2", "target": "4"}],
-    },
-    metadata={"source": "synthetic", "license": "CC0-1.0"},
-)
-registry = DatasetRegistry()
-registry.register(dataset)
-test_cases = dataset.cases("test")
-print(dataset.digest)  # SHA-256 over canonical dataset content and metadata
-```
+`compare_paired_trials` reports paired differences, a seeded percentile
+bootstrap interval, bootstrap fraction of positive resampled means, and
+counts of improvements, regressions, and ties. The interval is descriptive
+evidence, not a guarantee of significance or generalization. With few trials,
+it can be unstable.
 
-The digest changes when the dataset name, version, metadata, split names, or
-case contents change. Case access returns detached snapshots. The registry is
-currently in-memory and explicit; it does not download, persist, or license
-datasets on a researcher's behalf. Keep train/validation/test separation and
-record the dataset digest alongside experiment results.
+## Providers and experiment history
 
-## Repeated-trial statistics
+The `ModelProvider` protocol and explicit `ProviderRegistry` provide a
+provider-neutral model interface. `CallableProvider` wraps a researcher-owned
+callable; hosted integrations should be optional packages.
 
-For stochastic systems, run baseline and candidate under paired, comparable
-conditions (for example, matching seeds and dataset slices), then summarize
-the trial-level scores:
+`JsonlExperimentStore` stores experiment records as append-only JSON Lines.
+`CycleJournal` stores cycle decisions similarly. Both are single-writer local
+stores, not encrypted, tamper-proof, or transactional databases. Do not put
+secrets or sensitive personal data in research records.
 
-```python
-from rsi.statistics import compare_paired_trials
-
-comparison = compare_paired_trials(
-    baseline_scores=[0.61, 0.60, 0.63, 0.62, 0.59],
-    candidate_scores=[0.65, 0.64, 0.66, 0.65, 0.63],
-    confidence_level=0.95,
-    bootstrap_samples=10_000,
-    seed=42,
-)
-print(comparison.to_dict())
-```
-
-This reports paired mean/median difference, variation, a seeded percentile
-bootstrap interval, bootstrap fraction of positive resampled means, and counts
-of improvements, regressions, and ties. The interval is descriptive evidence,
-not a guarantee of statistical significance or generalization. Pairing is
-important: each baseline trial must correspond to the candidate trial under
-the same conditions. The bootstrap resamples trial-level paired differences;
-with few trials, the interval can be unstable. RSI does not yet automate
-stochastic trial execution or correct for multiple comparisons.
-
-## Repeated experiment execution
-
-Use `run_repeated_trials` to execute baseline/candidate comparisons under an
-explicit list of unique seeds. The factory receives each seed and must apply it
-to the stochastic components being controlled:
-
-```python
-from rsi import Experiment, run_repeated_trials
-
-
-def build_trial(seed):
-    # Pass seed to your own model/provider and data-ordering configuration.
-    return Experiment(
-        name="prompt-ablation",
-        cases=("case-a", "case-b", "case-c"),
-        baseline=lambda case: baseline_system(case, seed=seed),
-        candidate=lambda case: candidate_system(case, seed=seed),
-        acceptance_threshold=0.01,
-    )
-
-repeated = run_repeated_trials(
-    build_trial,
-    seeds=[11, 22, 33, 44, 55],
-    bootstrap_samples=10_000,
-    bootstrap_seed=7,
-)
-print(repeated.to_dict())
-```
-
-The runner preserves seed order, rejects duplicate seeds and inconsistent
-experiment names, and summarizes each trial's paired baseline/candidate means.
-It does not seed global random generators or provider runtimes automatically;
-the factory is responsible for applying the supplied seed consistently.
-The bootstrap seed controls only the statistical resampling step.
-
-## Model providers
-
-The core defines a small `ModelProvider` protocol. Providers accept a
-`GenerationRequest` and return a `GenerationResponse` with provider/model
-attribution. The registry requires explicit registration and selection.
-
-```python
-from rsi.providers import CallableProvider, GenerationRequest, ProviderRegistry
-
-provider = CallableProvider(
-    lambda request: my_local_model(request.prompt),
-    name="local",
-    model="my-model-v1",
-)
-providers = ProviderRegistry()
-providers.register(provider)
-response = providers.get("local").generate(
-    GenerationRequest("Propose a testable improvement hypothesis.")
-)
-print(response.text, response.provider, response.model)
-```
-
-The local adapter wraps a researcher-owned callable; it does not load a model
-runtime or manage resource limits. Hosted integrations should be optional
-packages and must not be imported or selected implicitly by the core.
-
-## Experiment history
-
-Completed runs can be stored as append-only JSON Lines records:
-
-```python
-from rsi.records import ExperimentRecord, JsonlExperimentStore
-
-store = JsonlExperimentStore("research/experiments.jsonl")
-record = ExperimentRecord(
-    hypothesis="The revised prompt improves arithmetic accuracy.",
-    objective="Improve held-out exact-match score.",
-    dataset_version="arithmetic-v1",
-    baseline="prompt-baseline",
-    candidate="prompt-candidate",
-    model_config={"provider": "local", "model": "my-model-v1", "temperature": 0},
-    seed=42,
-    report=report.to_dict(),
-    evidence=("evaluation-run-001",),
-    disagreements=("Reviewer B questions task representativeness.",),
-)
-store.append(record)
-history = store.list_records()
-```
-
-Records preserve hypotheses, objective, dataset version and optional SHA-256
-dataset digest, implementation identifiers, configuration, seed, report,
-optional prompt digest, evidence references, and disagreements. Digests let a
-researcher verify which exact dataset and prompt were evaluated without
-requiring raw prompt text to be stored in the record. Evidence is researcher-supplied and not independently verified.
-The store is for a single local writer; it is not a database, encrypted store,
-or tamper-proof audit log. Do not put secrets or sensitive personal data in
-research records.
-
-## Project layout
-
-- `src/rsi/core.py`: evaluation contracts and acceptance logic
-- `src/rsi/providers/`: provider protocol, local adapter, registry
-- `src/rsi/records.py`: versioned experiment records and JSONL store
-- `src/rsi/benchmarks.py`: small deterministic smoke benchmark
-- `tests/`: unit tests
-- `.github/workflows/ci.yml`: supported-Python test/build matrix
-
-## Research integrity and limitations
+## Safety and research integrity
 
 A higher score on one benchmark is not evidence of general intelligence
-improvement. Use held-out data, record model and prompt versions, track
-random seeds, repeat stochastic trials, and inspect regressions. The current
-harness does not calculate confidence intervals, prevent benchmark leakage,
-or verify evidence provenance. Review all proposed changes before integrating
-them into production systems.
+improvement. Use held-out data, repeated trials, independent review, and
+regression checks. Never let a candidate alter the evaluator or benchmark
+used to approve itself. Run untrusted candidate code in a separately
+configured sandbox with resource and network restrictions; the core library
+does not provide that sandbox. Proposal evidence is supplied by the proposer
+and is not independently verified.
 
-## Contributing and security
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance and
-[SECURITY.md](SECURITY.md) for the project's current security boundaries.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
 ## License
 

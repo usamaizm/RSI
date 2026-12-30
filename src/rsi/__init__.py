@@ -1,4 +1,4 @@
-"""Reproducible tools for evaluating AI self-improvement experiments."""
+"""Tools for evaluating and orchestrating recursive self-improvement."""
 
 from .core import (
     EvaluationResult,
@@ -17,10 +17,20 @@ from .providers import (
     ProviderRegistry,
 )
 from .records import ExperimentRecord, JsonlExperimentStore
+from .self_improvement import (
+    CapabilityAssessment,
+    CycleJournal,
+    CycleResult,
+    ImprovementProposal,
+    run_improvement_cycle,
+)
 from .statistics import StatisticalComparison, compare_paired_trials
 
 __all__ = [
     "CallableProvider",
+    "CapabilityAssessment",
+    "CycleJournal",
+    "CycleResult",
     "DatasetRegistry",
     "DatasetVersion",
     "EvaluationResult",
@@ -29,6 +39,7 @@ __all__ = [
     "ExperimentReport",
     "GenerationRequest",
     "GenerationResponse",
+    "ImprovementProposal",
     "JsonlExperimentStore",
     "ModelProvider",
     "ProviderRegistry",
@@ -36,6 +47,7 @@ __all__ = [
     "StatisticalComparison",
     "compare_paired_trials",
     "run_experiment",
+    "run_improvement_cycle",
     "run_repeated_trials",
 ]
 __version__ = "0.1.0"
