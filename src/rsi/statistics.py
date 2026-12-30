@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 import math
 import random
+import statistics
 from collections.abc import Sequence
 from numbers import Real
 from typing import Any
@@ -106,9 +107,9 @@ def compare_paired_trials(
     return StatisticalComparison(
         trials=n,
         mean_difference=math.fsum(differences) / n,
-        median_difference=__import__("statistics").median(differences),
+        median_difference=statistics.median(differences),
         stdev_difference=(
-            __import__("statistics").stdev(differences) if n > 1 else 0.0
+            statistics.stdev(differences) if n > 1 else 0.0
         ),
         confidence_level=confidence_level,
         confidence_interval=(

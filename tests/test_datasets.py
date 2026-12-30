@@ -62,4 +62,9 @@ def test_registry_is_explicit_and_does_not_overwrite():
     assert registry.list_versions("reasoning") == (dataset,)
     with pytest.raises(ValueError, match="already registered"):
         registry.register(sample())
-\n\ndef test_dataset_attributes_are_immutable():\n    dataset = sample()\n    with pytest.raises(AttributeError, match="immutable"):\n        dataset.version = "v2"\n
+
+
+def test_dataset_attributes_are_immutable():
+    dataset = sample()
+    with pytest.raises(AttributeError, match="immutable"):
+        dataset.version = "v2"
