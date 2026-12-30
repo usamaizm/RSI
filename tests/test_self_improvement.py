@@ -11,7 +11,6 @@ from rsi.self_improvement import (
 
 def proposer(assessment):
     assert assessment.baseline_mean == pytest.approx(0.5)
-    assert assessment.weaknesses == ("weak reasoning",)
     return ImprovementProposal(
         name="better-solver",
         hypothesis="A revised solver improves the held-out score.",
@@ -41,6 +40,7 @@ def test_cycle_requires_evidence_and_explicit_approval_before_promotion(tmp_path
         weaknesses=("weak reasoning",),
         journal=journal,
     )
+    assert result.assessment.weaknesses == ("weak reasoning",)
     assert result.evidence_gate_passed
     assert result.approved
     assert result.promoted
