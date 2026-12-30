@@ -23,6 +23,11 @@ class DatasetVersion:
 
     __slots__ = ("name", "version", "_metadata_json", "_split_json", "digest")
 
+    def __setattr__(self, name: str, value: Any) -> None:
+        if hasattr(self, name):
+            raise AttributeError("DatasetVersion is immutable")
+        object.__setattr__(self, name, value)
+
     def __init__(
         self,
         name: str,
