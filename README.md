@@ -53,6 +53,35 @@ numeric values in [0, 1]. Acceptance requires the candidate to meet the
 quality floor and improve over the baseline by at least the configured
 threshold. This is a simple gate, not a statistical significance test.
 
+## Dataset versions
+
+Experiments should identify the exact dataset version they evaluate. RSI provides
+an immutable, content-addressed dataset snapshot with named splits:
+
+```python
+from rsi.datasets import DatasetRegistry, DatasetVersion
+
+dataset = DatasetVersion(
+    name="arithmetic",
+    version="v1",
+    splits={
+        "train": [{"input": "1 + 1", "target": "2"}],
+        "test": [{"input": "2 + 2", "target": "4"}],
+    },
+    metadata={"source": "synthetic", "license": "CC0-1.0"},
+)
+registry = DatasetRegistry()
+registry.register(dataset)
+test_cases = dataset.cases("test")
+print(dataset.digest)  # SHA-256 over canonical dataset content and metadata
+```
+
+The digest changes when the dataset name, version, metadata, split names, or
+case contents change. Case access returns detached snapshots. The registry is
+currently in-memory and explicit; it does not download, persist, or license
+datasets on a researcher's behalf. Keep train/validation/test separation and
+record the dataset digest alongside experiment results.
+
 ## Model providers
 
 The core defines a small `ModelProvider` protocol. Providers accept a

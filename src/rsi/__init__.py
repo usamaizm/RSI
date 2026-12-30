@@ -8,10 +8,10 @@ from .providers import (
     ModelProvider,
     ProviderRegistry,
 )
-from .records import ExperimentRecord, JsonlExperimentStore
+from .datasets import DatasetRegistry, DatasetVersion\nfrom .records import ExperimentRecord, JsonlExperimentStore
 
 __all__ = [
-    "CallableProvider",
+    "CallableProvider",\n    "DatasetRegistry",\n    "DatasetVersion",
     "EvaluationResult",
     "Experiment",
     "ExperimentRecord",
