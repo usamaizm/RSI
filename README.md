@@ -82,6 +82,34 @@ currently in-memory and explicit; it does not download, persist, or license
 datasets on a researcher's behalf. Keep train/validation/test separation and
 record the dataset digest alongside experiment results.
 
+## Repeated-trial statistics
+
+For stochastic systems, run baseline and candidate under paired, comparable
+conditions (for example, matching seeds and dataset slices), then summarize
+the trial-level scores:
+
+```python
+from rsi.statistics import compare_paired_trials
+
+comparison = compare_paired_trials(
+    baseline_scores=[0.61, 0.60, 0.63, 0.62, 0.59],
+    candidate_scores=[0.65, 0.64, 0.66, 0.65, 0.63],
+    confidence_level=0.95,
+    bootstrap_samples=10_000,
+    seed=42,
+)
+print(comparison.to_dict())
+```
+
+This reports paired mean/median difference, variation, a seeded percentile
+bootstrap interval, bootstrap fraction of positive resampled means, and counts
+of improvements, regressions, and ties. The interval is descriptive evidence,
+not a guarantee of statistical significance or generalization. Pairing is
+important: each baseline trial must correspond to the candidate trial under
+the same conditions. The bootstrap resamples trial-level paired differences;
+with few trials, the interval can be unstable. RSI does not yet automate
+stochastic trial execution or correct for multiple comparisons.
+
 ## Model providers
 
 The core defines a small `ModelProvider` protocol. Providers accept a
