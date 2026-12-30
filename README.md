@@ -1,38 +1,34 @@
 # RSI — Recursive Self-Improvement Research Platform
 
-RSI is an experimental framework for designing, running, and comparing AI
-self-improvement research. The first milestone is a reproducible evaluation
-harness that compares a researcher-supplied candidate against a baseline on
-identical benchmark cases.
+RSI is an experimental Python framework for designing, running, and comparing
+AI improvement experiments. Its current foundation is a reproducible
+baseline-versus-candidate evaluation harness with explicit provider contracts
+and local experiment history.
 
-## Research loop
+> RSI is research infrastructure, not an autonomous self-modifying system.
+> Candidate changes are supplied and reviewed by researchers.
 
-1. Define an objective and benchmark cases.
-2. Supply a baseline and a candidate implementation.
-3. Evaluate both on the same cases.
-4. Compare mean scores against a quality floor and improvement threshold.
-5. Keep or reject the candidate based on measured results.
-6. Record the experiment and repeat with a new, explicit hypothesis.
+## Status
 
-**RSI does not autonomously rewrite or deploy itself.** Candidate changes are
-provided by the researcher. This keeps experiments inspectable and makes
-regressions visible before any proposed change is adopted.
+- Python 3.10–3.13
+- Apache-2.0
+- No mandatory runtime dependencies
+- Local-first; hosted model integrations are optional
+- CI runs tests, CLI smoke checks, and package builds on supported Python versions
 
 ## Quick start
-
-Requires Python 3.10 or newer.
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install -e ".[dev]"
+python -m pytest -q
 rsi --pretty
-pytest
 ```
 
-On Windows, activate the environment with `.venv\\Scripts\\activate`.
+On Windows, activate with `.venv\\Scripts\\activate`.
 
-## Python API
+## Evaluation
 
 ```python
 from rsi.core import Experiment, run_experiment
@@ -47,23 +43,21 @@ experiment = Experiment(
     minimum_score=0.7,
     notes="Describe the hypothesis being tested.",
 )
-
 report = run_experiment(experiment)
 print(report.to_dict())
 assert report.accepted
 ```
 
-Scores must be finite numbers between 0 and 1. Acceptance requires the
-candidate to meet `minimum_score` and improve over the baseline by at least
-`acceptance_threshold`. Both implementations receive the same cases.
+Each implementation receives the same ordered cases. Scores must be finite
+numeric values in [0, 1]. Acceptance requires the candidate to meet the
+quality floor and improve over the baseline by at least the configured
+threshold. This is a simple gate, not a statistical significance test.
 
-## Provider architecture
+## Model providers
 
 The core defines a small `ModelProvider` protocol. Providers accept a
-`GenerationRequest` and return a `GenerationResponse` that records provider
-and model identifiers. `ProviderRegistry` makes selection explicit and
-rejects accidental name collisions. The built-in `CallableProvider` adapts
-a researcher-owned local inference callable without importing a model runtime.
+`GenerationRequest` and return a `GenerationResponse` with provider/model
+attribution. The registry requires explicit registration and selection.
 
 ```python
 from rsi.providers import CallableProvider, GenerationRequest, ProviderRegistry
@@ -81,22 +75,13 @@ response = providers.get("local").generate(
 print(response.text, response.provider, response.model)
 ```
 
-Hosted integrations (for example OpenAI, Anthropic, or Google) should be
-optional packages implementing the same protocol. They must not be imported
-by the core or selected implicitly. Local model runtimes can be integrated
-the same way. Provider adapters are responsible for recording model/version
-and relevant inference settings; secrets must never enter experiment reports.
-
-The provider interface is intentionally narrow: it standardizes text
-generation, not tool use, training, agent autonomy, or claims of intelligence.
-Those capabilities require separate contracts and evaluations.
+The local adapter wraps a researcher-owned callable; it does not load a model
+runtime or manage resource limits. Hosted integrations should be optional
+packages and must not be imported or selected implicitly by the core.
 
 ## Experiment history
 
-Completed runs can be stored locally as append-only JSON Lines records.
-Each record captures the hypothesis, objective, dataset version, baseline
-and candidate identifiers, model configuration, seed, measured report,
-evidence references, and disagreements.
+Completed runs can be stored as append-only JSON Lines records:
 
 ```python
 from rsi.records import ExperimentRecord, JsonlExperimentStore
@@ -111,46 +96,42 @@ record = ExperimentRecord(
     model_config={"provider": "local", "model": "my-model-v1", "temperature": 0},
     seed=42,
     report=report.to_dict(),
-    evidence=("evaluation-run-2026-01",),
+    evidence=("evaluation-run-001",),
     disagreements=("Reviewer B questions task representativeness.",),
 )
 store.append(record)
 history = store.list_records()
 ```
 
-Records are versioned, JSON-serializable, and preserve disagreement rather
-than forcing premature consensus. Evidence strings are references supplied
-by the researcher; RSI does not independently verify them. The JSONL store
-is intentionally simple and local, not a multi-writer database or tamper-proof
-audit log. Keep the file under version control or use an external archival
-system when stronger provenance is required. Do not store credentials or
-private data in records.
+Records preserve hypotheses, objective, dataset version, implementation
+identifiers, configuration, seed, report, evidence references, and
+disagreements. Evidence is researcher-supplied and not independently verified.
+The store is for a single local writer; it is not a database, encrypted store,
+or tamper-proof audit log. Do not put secrets or sensitive personal data in
+research records.
 
-## Current scope
+## Project layout
 
-- Deterministic baseline-versus-candidate evaluation
-- Quality floors and improvement thresholds
-- JSON-serializable experiment reports
-- Provider-neutral generation request/response contracts
-- Explicit provider registry and local callable adapter
-- Local append-only experiment history with evidence/disagreement fields
-- Unit tests for evaluation, provider contracts, and record persistence
+- `src/rsi/core.py`: evaluation contracts and acceptance logic
+- `src/rsi/providers/`: provider protocol, local adapter, registry
+- `src/rsi/records.py`: versioned experiment records and JSONL store
+- `src/rsi/benchmarks.py`: small deterministic smoke benchmark
+- `tests/`: unit tests
+- `.github/workflows/ci.yml`: supported-Python test/build matrix
 
-## Planned research milestones
+## Research integrity and limitations
 
-- [ ] Benchmark registry and dataset versioning
-- [ ] Repeated trials, confidence intervals, and significance analysis
-- [ ] Model/agent adapters with explicit resource limits
-- [ ] Hypothesis and proposal tracking
-- [ ] Human-reviewed promotion workflow
-- [ ] Dashboard for comparing experiment runs
+A higher score on one benchmark is not evidence of general intelligence
+improvement. Use held-out data, record model and prompt versions, track
+random seeds, repeat stochastic trials, and inspect regressions. The current
+harness does not calculate confidence intervals, prevent benchmark leakage,
+or verify evidence provenance. Review all proposed changes before integrating
+them into production systems.
 
-## Research integrity
+## Contributing and security
 
-Use held-out test sets to reduce benchmark overfitting. Track model versions,
-prompts, configuration, dataset versions, and random seeds. A score increase
-on one benchmark is not evidence of general intelligence improvement.
-Review proposed changes before integrating them into any production system.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development guidance and
+[SECURITY.md](SECURITY.md) for the project's current security boundaries.
 
 ## License
 

@@ -24,8 +24,7 @@ def make_record(**overrides):
 
 def test_record_round_trip():
     record = make_record()
-    restored = ExperimentRecord.from_dict(record.to_dict())
-    assert restored == record
+    assert ExperimentRecord.from_dict(record.to_dict()) == record
 
 
 def test_jsonl_store_appends_and_reads(tmp_path):
@@ -35,6 +34,14 @@ def test_jsonl_store_appends_and_reads(tmp_path):
     store.append(second)
     assert store.list_records() == [first, second]
     assert store.get(second.record_id) == second
+
+
+def test_store_rejects_duplicate_record_ids(tmp_path):
+    store = JsonlExperimentStore(tmp_path / "history.jsonl")
+    record = make_record()
+    store.append(record)
+    with pytest.raises(ValueError, match="duplicate"):
+        store.append(record)
 
 
 def test_missing_store_is_empty(tmp_path):
@@ -56,3 +63,13 @@ def test_rejects_unknown_schema_version(tmp_path):
     path.write_text(json.dumps({"schema_version": 99}) + "\n", encoding="utf-8")
     with pytest.raises(ValueError, match="line 1"):
         JsonlExperimentStore(path).list_records()
+
+
+def test_rejects_invalid_timestamp():
+    with pytest.raises(ValueError, match="ISO-8601"):
+        make_record(created_at="not-a-date")
+
+
+def test_rejects_empty_evidence_entry():
+    with pytest.raises(ValueError, match="evidence"):
+        make_record(evidence=(" ",))

@@ -13,9 +13,8 @@ from uuid import uuid4
 class ExperimentRecord:
     """Research context and results for one completed experiment run.
 
-    Values in model_config and report must be JSON-serializable. Evidence and
-    disagreements are plain-text notes or stable references, not assertions
-    that the framework has independently verified.
+    Evidence and disagreements are researcher-supplied notes or references;
+    this class does not independently verify their contents.
     """
 
     hypothesis: str
@@ -34,13 +33,29 @@ class ExperimentRecord:
     )
 
     def __post_init__(self) -> None:
-        for name in ("hypothesis", "objective", "dataset_version", "baseline", "candidate"):
-            if not getattr(self, name).strip():
-                raise ValueError(f"{name} must not be empty")
-        if not self.record_id.strip():
-            raise ValueError("record_id must not be empty")
-        if self.seed is not None and (isinstance(self.seed, bool) or not isinstance(self.seed, int)):
+        for name in ("hypothesis", "objective", "dataset_version", "baseline", "candidate", "record_id"):
+            value = getattr(self, name)
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f"{name} must be a non-empty string")
+        if not isinstance(self.created_at, str):
+            raise TypeError("created_at must be an ISO-8601 string")
+        try:
+            datetime.fromisoformat(self.created_at.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ValueError("created_at must be a valid ISO-8601 timestamp") from exc
+        if not isinstance(self.report, Mapping):
+            raise TypeError("report must be a mapping")
+        if not isinstance(self.model_config, Mapping):
+            raise TypeError("model_config must be a mapping")
+        if self.seed is not None and (
+            isinstance(self.seed, bool) or not isinstance(self.seed, int)
+        ):
             raise ValueError("seed must be an integer or None")
+        for field_name in ("evidence", "disagreements"):
+            values = tuple(getattr(self, field_name))
+            if any(not isinstance(item, str) or not item.strip() for item in values):
+                raise ValueError(f"{field_name} must contain non-empty strings")
+            object.__setattr__(self, field_name, values)
         # Fail early instead of allowing an unusable record into the store.
         json.dumps(self.to_dict(), allow_nan=False)
 
@@ -63,6 +78,8 @@ class ExperimentRecord:
 
     @classmethod
     def from_dict(cls, value: Mapping[str, Any]) -> "ExperimentRecord":
+        if not isinstance(value, Mapping):
+            raise TypeError("experiment record must be a mapping")
         if value.get("schema_version") != 1:
             raise ValueError("unsupported experiment record schema_version")
         return cls(
@@ -82,12 +99,16 @@ class ExperimentRecord:
 
 
 class JsonlExperimentStore:
-    """Append-only JSON Lines store; each line is one complete record."""
+    """Append-only JSON Lines store intended for one local writer."""
 
     def __init__(self, path: str | Path):
         self.path = Path(path)
 
     def append(self, record: ExperimentRecord) -> None:
+        if not isinstance(record, ExperimentRecord):
+            raise TypeError("record must be an ExperimentRecord")
+        if self.get(record.record_id) is not None:
+            raise ValueError(f"duplicate experiment record_id: {record.record_id}")
         line = json.dumps(record.to_dict(), sort_keys=True, allow_nan=False)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.path.open("a", encoding="utf-8") as stream:
