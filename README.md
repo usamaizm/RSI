@@ -1,0 +1,2 @@
+# RSI
+Recursive Self-Improvement
