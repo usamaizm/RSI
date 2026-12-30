@@ -57,16 +57,6 @@ Scores must be finite numbers between 0 and 1. Acceptance requires the
 candidate to meet `minimum_score` and improve over the baseline by at least
 `acceptance_threshold`. Both implementations receive the same cases.
 
-## Current scope
-
-- Deterministic baseline-versus-candidate evaluation
-- Quality floors and improvement thresholds
-- JSON-serializable experiment reports
-- Provider-neutral generation request/response contracts
-- Explicit provider registry (no hidden default provider)
-- Local callable adapter with no vendor SDK or network dependency
-- Unit tests for evaluation and provider contracts
-
 ## Provider architecture
 
 The core defines a small `ModelProvider` protocol. Providers accept a
@@ -85,7 +75,6 @@ provider = CallableProvider(
 )
 providers = ProviderRegistry()
 providers.register(provider)
-
 response = providers.get("local").generate(
     GenerationRequest("Propose a testable improvement hypothesis.")
 )
@@ -102,12 +91,56 @@ The provider interface is intentionally narrow: it standardizes text
 generation, not tool use, training, agent autonomy, or claims of intelligence.
 Those capabilities require separate contracts and evaluations.
 
+## Experiment history
+
+Completed runs can be stored locally as append-only JSON Lines records.
+Each record captures the hypothesis, objective, dataset version, baseline
+and candidate identifiers, model configuration, seed, measured report,
+evidence references, and disagreements.
+
+```python
+from rsi.records import ExperimentRecord, JsonlExperimentStore
+
+store = JsonlExperimentStore("research/experiments.jsonl")
+record = ExperimentRecord(
+    hypothesis="The revised prompt improves arithmetic accuracy.",
+    objective="Improve held-out exact-match score.",
+    dataset_version="arithmetic-v1",
+    baseline="prompt-baseline",
+    candidate="prompt-candidate",
+    model_config={"provider": "local", "model": "my-model-v1", "temperature": 0},
+    seed=42,
+    report=report.to_dict(),
+    evidence=("evaluation-run-2026-01",),
+    disagreements=("Reviewer B questions task representativeness.",),
+)
+store.append(record)
+history = store.list_records()
+```
+
+Records are versioned, JSON-serializable, and preserve disagreement rather
+than forcing premature consensus. Evidence strings are references supplied
+by the researcher; RSI does not independently verify them. The JSONL store
+is intentionally simple and local, not a multi-writer database or tamper-proof
+audit log. Keep the file under version control or use an external archival
+system when stronger provenance is required. Do not store credentials or
+private data in records.
+
+## Current scope
+
+- Deterministic baseline-versus-candidate evaluation
+- Quality floors and improvement thresholds
+- JSON-serializable experiment reports
+- Provider-neutral generation request/response contracts
+- Explicit provider registry and local callable adapter
+- Local append-only experiment history with evidence/disagreement fields
+- Unit tests for evaluation, provider contracts, and record persistence
+
 ## Planned research milestones
 
 - [ ] Benchmark registry and dataset versioning
 - [ ] Repeated trials, confidence intervals, and significance analysis
 - [ ] Model/agent adapters with explicit resource limits
-- [ ] Experiment history and reproducibility metadata
 - [ ] Hypothesis and proposal tracking
 - [ ] Human-reviewed promotion workflow
 - [ ] Dashboard for comparing experiment runs

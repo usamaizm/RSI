@@ -1,0 +1,58 @@
+import json
+
+import pytest
+
+from rsi.records import ExperimentRecord, JsonlExperimentStore
+
+
+def make_record(**overrides):
+    values = dict(
+        hypothesis="A revised prompt improves arithmetic accuracy.",
+        objective="Increase exact-match score without regressions.",
+        dataset_version="arithmetic-v1",
+        baseline="prompt-baseline",
+        candidate="prompt-candidate",
+        model_config={"temperature": 0, "model": "local-test"},
+        seed=7,
+        report={"accepted": True, "improvement": 0.2},
+        evidence=("Held-out arithmetic set",),
+        disagreements=("Reviewer B questions task representativeness.",),
+    )
+    values.update(overrides)
+    return ExperimentRecord(**values)
+
+
+def test_record_round_trip():
+    record = make_record()
+    restored = ExperimentRecord.from_dict(record.to_dict())
+    assert restored == record
+
+
+def test_jsonl_store_appends_and_reads(tmp_path):
+    store = JsonlExperimentStore(tmp_path / "history" / "experiments.jsonl")
+    first, second = make_record(), make_record(hypothesis="A second hypothesis.")
+    store.append(first)
+    store.append(second)
+    assert store.list_records() == [first, second]
+    assert store.get(second.record_id) == second
+
+
+def test_missing_store_is_empty(tmp_path):
+    assert JsonlExperimentStore(tmp_path / "missing.jsonl").list_records() == []
+
+
+def test_rejects_blank_required_metadata():
+    with pytest.raises(ValueError, match="hypothesis"):
+        make_record(hypothesis=" ")
+
+
+def test_rejects_non_json_report():
+    with pytest.raises((TypeError, ValueError)):
+        make_record(report={"score": float("nan")})
+
+
+def test_rejects_unknown_schema_version(tmp_path):
+    path = tmp_path / "history.jsonl"
+    path.write_text(json.dumps({"schema_version": 99}) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="line 1"):
+        JsonlExperimentStore(path).list_records()
