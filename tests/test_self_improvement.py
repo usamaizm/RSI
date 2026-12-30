@@ -112,3 +112,41 @@ def test_promotion_callback_exception_is_not_hidden():
                 RuntimeError("deployment failed")
             ),
         )
+
+
+def test_cycle_passes_each_seed_to_seed_aware_implementations():
+    seen_baseline = []
+    seen_candidate = []
+
+    def baseline_factory(seed):
+        seen_baseline.append(seed)
+        return lambda case: 0.4 + seed / 100
+
+    def candidate_factory(seed):
+        seen_candidate.append(seed)
+        return lambda case: 0.7 + seed / 100
+
+    result = run_improvement_cycle(
+        name="seed-aware-cycle",
+        objective="improve accuracy under stochastic settings",
+        cases=(1, 2),
+        baseline=lambda case: 0.4,
+        baseline_factory=baseline_factory,
+        proposer=lambda assessment: ImprovementProposal(
+            name="seed-aware-candidate",
+            hypothesis="Seeded candidate improves each paired trial.",
+            objective=assessment.objective,
+            candidate=lambda case: 0.7,
+            candidate_factory=candidate_factory,
+        ),
+        seeds=(3, 1, 2, 4, 5),
+        minimum_score=0.6,
+        minimum_improvement=0.1,
+        bootstrap_samples=500,
+        approve=lambda proposal, report: True,
+        promote=lambda proposal, report: None,
+    )
+    assert seen_baseline == [3, 1, 2, 4, 5, 3, 1, 2, 4, 5]
+    assert seen_candidate == [3, 1, 2, 4, 5]
+    assert result.evidence_gate_passed
+    assert result.evaluation.seeds == (3, 1, 2, 4, 5)

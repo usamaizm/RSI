@@ -75,10 +75,13 @@ print(result.to_dict())
 ```
 
 The proposer sees the measured baseline mean, baseline variation, trial count,
-objective, and caller-supplied weaknesses. A proposal records its hypothesis,
-expected improvement, risk, scope, and evidence references. The cycle result
-records paired trials, bootstrap comparison, gate decision, approval,
-promotion outcome, and reasons.
+objective, and caller-supplied weaknesses. For stochastic implementations,
+supply `baseline_factory(seed)` and `candidate_factory(seed)` on the proposal
+so each paired trial uses the same seed on both sides. If omitted, the cycle
+uses the fixed callables and repeats a deterministic comparison. A proposal
+records its hypothesis, expected improvement, risk, scope, and evidence
+references. The cycle result records paired trials, bootstrap comparison,
+gate decision, approval, promotion outcome, and reasons.
 
 Promotion is only a callback. The caller must implement an isolated execution
 environment, resource limits, artifact provenance, rollback, and policy

@@ -91,6 +91,7 @@ class CycleResult:
                 "risk": self.proposal.risk,
                 "scope": self.proposal.scope,
                 "evidence": list(self.proposal.evidence),
+                "seed_aware_candidate": self.proposal.candidate_factory is not None,
             },
             "assessment": asdict(self.assessment),
             "evaluation": self.evaluation.to_dict(),
