@@ -28,6 +28,9 @@ class DatasetVersion:
             raise AttributeError("DatasetVersion is immutable")
         object.__setattr__(self, name, value)
 
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError("DatasetVersion is immutable")
+
     def __init__(
         self,
         name: str,

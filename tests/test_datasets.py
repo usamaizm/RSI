@@ -68,3 +68,13 @@ def test_dataset_attributes_are_immutable():
     dataset = sample()
     with pytest.raises(AttributeError, match="immutable"):
         dataset.version = "v2"
+
+
+def test_dataset_attributes_cannot_be_deleted_or_replaced():
+    dataset = sample()
+    with pytest.raises(AttributeError, match="immutable"):
+        del dataset.version
+    with pytest.raises(AttributeError, match="immutable"):
+        del dataset.digest
+    assert dataset.version == "v1"
+    assert len(dataset.digest) == 64
