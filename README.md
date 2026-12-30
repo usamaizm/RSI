@@ -62,7 +62,45 @@ candidate to meet `minimum_score` and improve over the baseline by at least
 - Deterministic baseline-versus-candidate evaluation
 - Quality floors and improvement thresholds
 - JSON-serializable experiment reports
-- Unit tests for acceptance, regression, and invalid scores
+- Provider-neutral generation request/response contracts
+- Explicit provider registry (no hidden default provider)
+- Local callable adapter with no vendor SDK or network dependency
+- Unit tests for evaluation and provider contracts
+
+## Provider architecture
+
+The core defines a small `ModelProvider` protocol. Providers accept a
+`GenerationRequest` and return a `GenerationResponse` that records provider
+and model identifiers. `ProviderRegistry` makes selection explicit and
+rejects accidental name collisions. The built-in `CallableProvider` adapts
+a researcher-owned local inference callable without importing a model runtime.
+
+```python
+from rsi.providers import CallableProvider, GenerationRequest, ProviderRegistry
+
+provider = CallableProvider(
+    lambda request: my_local_model(request.prompt),
+    name="local",
+    model="my-model-v1",
+)
+providers = ProviderRegistry()
+providers.register(provider)
+
+response = providers.get("local").generate(
+    GenerationRequest("Propose a testable improvement hypothesis.")
+)
+print(response.text, response.provider, response.model)
+```
+
+Hosted integrations (for example OpenAI, Anthropic, or Google) should be
+optional packages implementing the same protocol. They must not be imported
+by the core or selected implicitly. Local model runtimes can be integrated
+the same way. Provider adapters are responsible for recording model/version
+and relevant inference settings; secrets must never enter experiment reports.
+
+The provider interface is intentionally narrow: it standardizes text
+generation, not tool use, training, agent autonomy, or claims of intelligence.
+Those capabilities require separate contracts and evaluations.
 
 ## Planned research milestones
 
