@@ -1,0 +1,27 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Build artifacts
+build/
+dist/
+*.whl
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Local research data and secrets
+.env
+.env.*
+!.env.example
+research/
+*.sqlite3
