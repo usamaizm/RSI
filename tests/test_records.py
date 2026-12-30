@@ -17,6 +17,8 @@ def make_record(**overrides):
         report={"accepted": True, "improvement": 0.2},
         evidence=("Held-out arithmetic set",),
         disagreements=("Reviewer B questions task representativeness.",),
+        dataset_digest="a" * 64,
+        prompt_digest="b" * 64,
     )
     values.update(overrides)
     return ExperimentRecord(**values)
@@ -73,3 +75,25 @@ def test_rejects_invalid_timestamp():
 def test_rejects_empty_evidence_entry():
     with pytest.raises(ValueError, match="evidence"):
         make_record(evidence=(" ",))
+
+
+def test_record_preserves_optional_provenance_digests():
+    record = make_record()
+    restored = ExperimentRecord.from_dict(record.to_dict())
+    assert restored.dataset_digest == "a" * 64
+    assert restored.prompt_digest == "b" * 64
+
+
+@pytest.mark.parametrize("field", ["dataset_digest", "prompt_digest"])
+def test_rejects_invalid_provenance_digest(field):
+    with pytest.raises(ValueError, match=field):
+        make_record(**{field: "not-a-sha256-digest"})
+
+
+def test_reads_legacy_schema_v1_record_without_provenance_digests():
+    payload = make_record().to_dict()
+    payload.pop("dataset_digest")
+    payload.pop("prompt_digest")
+    restored = ExperimentRecord.from_dict(payload)
+    assert restored.dataset_digest is None
+    assert restored.prompt_digest is None

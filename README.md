@@ -160,9 +160,11 @@ store.append(record)
 history = store.list_records()
 ```
 
-Records preserve hypotheses, objective, dataset version, implementation
-identifiers, configuration, seed, report, evidence references, and
-disagreements. Evidence is researcher-supplied and not independently verified.
+Records preserve hypotheses, objective, dataset version and optional SHA-256
+dataset digest, implementation identifiers, configuration, seed, report,
+optional prompt digest, evidence references, and disagreements. Digests let a
+researcher verify which exact dataset and prompt were evaluated without
+requiring raw prompt text to be stored in the record. Evidence is researcher-supplied and not independently verified.
 The store is for a single local writer; it is not a database, encrypted store,
 or tamper-proof audit log. Do not put secrets or sensitive personal data in
 research records.

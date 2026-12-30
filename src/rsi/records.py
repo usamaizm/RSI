@@ -27,6 +27,8 @@ class ExperimentRecord:
     seed: int | None = None
     evidence: tuple[str, ...] = ()
     disagreements: tuple[str, ...] = ()
+    dataset_digest: str | None = None
+    prompt_digest: str | None = None
     record_id: str = field(default_factory=lambda: str(uuid4()))
     created_at: str = field(
         default_factory=lambda: datetime.now(timezone.utc).isoformat()
@@ -51,6 +53,14 @@ class ExperimentRecord:
             isinstance(self.seed, bool) or not isinstance(self.seed, int)
         ):
             raise ValueError("seed must be an integer or None")
+        for field_name in ("dataset_digest", "prompt_digest"):
+            digest = getattr(self, field_name)
+            if digest is not None and (
+                not isinstance(digest, str)
+                or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest.lower())
+            ):
+                raise ValueError(f"{field_name} must be a 64-character SHA-256 hex digest or None")
         for field_name in ("evidence", "disagreements"):
             values = tuple(getattr(self, field_name))
             if any(not isinstance(item, str) or not item.strip() for item in values):
@@ -74,6 +84,8 @@ class ExperimentRecord:
             "report": dict(self.report),
             "evidence": list(self.evidence),
             "disagreements": list(self.disagreements),
+            "dataset_digest": self.dataset_digest,
+            "prompt_digest": self.prompt_digest,
         }
 
     @classmethod
@@ -93,6 +105,8 @@ class ExperimentRecord:
             seed=value.get("seed"),
             evidence=tuple(value.get("evidence", ())),
             disagreements=tuple(value.get("disagreements", ())),
+            dataset_digest=value.get("dataset_digest"),
+            prompt_digest=value.get("prompt_digest"),
             record_id=value["record_id"],
             created_at=value["created_at"],
         )
