@@ -9,6 +9,8 @@ from collections.abc import Callable, Sequence
 from numbers import Real
 from typing import Any
 
+from .statistics import StatisticalComparison, compare_paired_trials
+
 
 @dataclass(frozen=True)
 class EvaluationResult:
@@ -127,4 +129,77 @@ def run_experiment(experiment: Experiment) -> ExperimentReport:
         acceptance_threshold=experiment.acceptance_threshold,
         notes=experiment.notes,
         duration_seconds=time.perf_counter() - started,
+    )
+
+
+@dataclass(frozen=True)
+class RepeatedExperimentReport:
+    """Paired trial reports and a statistical summary across explicit seeds."""
+
+    experiment_name: str
+    seeds: tuple[int, ...]
+    trials: tuple[ExperimentReport, ...]
+    comparison: StatisticalComparison
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "experiment_name": self.experiment_name,
+            "seeds": list(self.seeds),
+            "trials": [trial.to_dict() for trial in self.trials],
+            "comparison": self.comparison.to_dict(),
+        }
+
+
+def run_repeated_trials(
+    experiment_factory: Callable[[int], Experiment],
+    seeds: Sequence[int],
+    *,
+    confidence_level: float = 0.95,
+    bootstrap_samples: int = 10_000,
+    bootstrap_seed: int = 0,
+) -> RepeatedExperimentReport:
+    """Run paired baseline/candidate experiments for explicit, unique seeds.
+
+    The factory must apply each supplied seed to every stochastic component
+    that should be controlled (model sampling, data ordering, and so on).
+    Each returned Experiment compares its baseline and candidate on identical
+    cases. Trial means are compared as paired observations. This helper does
+    not seed global RNGs or provider runtimes on the caller's behalf.
+    """
+    if not callable(experiment_factory):
+        raise TypeError("experiment_factory must be callable")
+    if isinstance(seeds, (str, bytes)) or not isinstance(seeds, Sequence):
+        raise TypeError("seeds must be a sequence of integers")
+    normalized_seeds = tuple(seeds)
+    if not normalized_seeds:
+        raise ValueError("at least one trial seed is required")
+    if any(isinstance(seed, bool) or not isinstance(seed, int) for seed in normalized_seeds):
+        raise TypeError("trial seeds must be integers")
+    if len(set(normalized_seeds)) != len(normalized_seeds):
+        raise ValueError("trial seeds must be unique")
+
+    reports: list[ExperimentReport] = []
+    experiment_name: str | None = None
+    for seed in normalized_seeds:
+        experiment = experiment_factory(seed)
+        if not isinstance(experiment, Experiment):
+            raise TypeError("experiment_factory must return an Experiment")
+        if experiment_name is None:
+            experiment_name = experiment.name
+        elif experiment.name != experiment_name:
+            raise ValueError("all repeated trials must use the same experiment name")
+        reports.append(run_experiment(experiment))
+
+    comparison = compare_paired_trials(
+        [trial.baseline.mean for trial in reports],
+        [trial.candidate.mean for trial in reports],
+        confidence_level=confidence_level,
+        bootstrap_samples=bootstrap_samples,
+        seed=bootstrap_seed,
+    )
+    return RepeatedExperimentReport(
+        experiment_name=experiment_name or "",
+        seeds=normalized_seeds,
+        trials=tuple(reports),
+        comparison=comparison,
     )

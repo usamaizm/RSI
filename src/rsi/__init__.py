@@ -1,6 +1,13 @@
 """Reproducible tools for evaluating AI self-improvement experiments."""
 
-from .core import EvaluationResult, Experiment, ExperimentReport, run_experiment
+from .core import (
+    EvaluationResult,
+    Experiment,
+    ExperimentReport,
+    RepeatedExperimentReport,
+    run_experiment,
+    run_repeated_trials,
+)
 from .datasets import DatasetRegistry, DatasetVersion
 from .providers import (
     CallableProvider,
@@ -25,8 +32,10 @@ __all__ = [
     "JsonlExperimentStore",
     "ModelProvider",
     "ProviderRegistry",
+    "RepeatedExperimentReport",
     "StatisticalComparison",
     "compare_paired_trials",
     "run_experiment",
+    "run_repeated_trials",
 ]
 __version__ = "0.1.0"

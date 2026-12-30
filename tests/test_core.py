@@ -61,3 +61,43 @@ def test_cases_are_snapshotted_as_tuple():
 def test_empty_name_is_rejected():
     with pytest.raises(ValueError, match="name"):
         Experiment(" ", (1,), lambda _: 0.5, lambda _: 0.5)
+
+
+def test_repeated_trials_preserve_seed_order_and_compare_paired_means():
+    from rsi.core import run_repeated_trials
+
+    result = run_repeated_trials(
+        lambda seed: Experiment(
+            "seeded-demo",
+            (1, 2),
+            lambda _: 0.5 + seed / 100,
+            lambda _: 0.6 + seed / 100,
+        ),
+        [3, 1, 2],
+        bootstrap_samples=200,
+        bootstrap_seed=9,
+    )
+    assert result.seeds == (3, 1, 2)
+    assert len(result.trials) == 3
+    assert result.comparison.mean_difference == pytest.approx(0.1)
+    assert result.comparison.improvements == 3
+
+
+def test_repeated_trials_reject_duplicate_or_invalid_seeds():
+    from rsi.core import run_repeated_trials
+
+    factory = lambda seed: Experiment("seeded", (1,), lambda _: 0.5, lambda _: 0.6)
+    with pytest.raises(ValueError, match="unique"):
+        run_repeated_trials(factory, [1, 1])
+    with pytest.raises(TypeError, match="integers"):
+        run_repeated_trials(factory, [True])
+
+
+def test_repeated_trials_require_consistent_experiment_name():
+    from rsi.core import run_repeated_trials
+
+    with pytest.raises(ValueError, match="same experiment name"):
+        run_repeated_trials(
+            lambda seed: Experiment(str(seed), (1,), lambda _: 0.5, lambda _: 0.6),
+            [1, 2],
+        )

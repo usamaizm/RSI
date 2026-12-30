@@ -110,6 +110,41 @@ the same conditions. The bootstrap resamples trial-level paired differences;
 with few trials, the interval can be unstable. RSI does not yet automate
 stochastic trial execution or correct for multiple comparisons.
 
+## Repeated experiment execution
+
+Use `run_repeated_trials` to execute baseline/candidate comparisons under an
+explicit list of unique seeds. The factory receives each seed and must apply it
+to the stochastic components being controlled:
+
+```python
+from rsi import Experiment, run_repeated_trials
+
+
+def build_trial(seed):
+    # Pass seed to your own model/provider and data-ordering configuration.
+    return Experiment(
+        name="prompt-ablation",
+        cases=("case-a", "case-b", "case-c"),
+        baseline=lambda case: baseline_system(case, seed=seed),
+        candidate=lambda case: candidate_system(case, seed=seed),
+        acceptance_threshold=0.01,
+    )
+
+repeated = run_repeated_trials(
+    build_trial,
+    seeds=[11, 22, 33, 44, 55],
+    bootstrap_samples=10_000,
+    bootstrap_seed=7,
+)
+print(repeated.to_dict())
+```
+
+The runner preserves seed order, rejects duplicate seeds and inconsistent
+experiment names, and summarizes each trial's paired baseline/candidate means.
+It does not seed global random generators or provider runtimes automatically;
+the factory is responsible for applying the supplied seed consistently.
+The bootstrap seed controls only the statistical resampling step.
+
 ## Model providers
 
 The core defines a small `ModelProvider` protocol. Providers accept a
